@@ -141,4 +141,53 @@ router.post('/', async (req, res) => {
   }
 });
 
+// ============================================================
+// LIBRECHAT AGENTS FILE SEARCH SUPPORT
+// ============================================================
+/**
+ * Middleware to handle Agents API format with file_search tool
+ * Extracts vector store IDs and prepares context for n8n
+ */
+router.use((req, res, next) => {
+  // Check if request includes file_search tool
+  const hasFileSearch = req.body.tools?.some(tool => tool.type === 'file_search');
+  
+  if (!hasFileSearch) {
+    return next(); // Skip if not using file_search
+  }
+
+  console.log('========================================');
+  console.log('🔍 AGENTS FILE SEARCH DETECTED');
+  console.log('========================================');
+  console.log('Tools:', JSON.stringify(req.body.tools, null, 2));
+  console.log('Tool Resources:', JSON.stringify(req.body.tool_resources, null, 2));
+  
+  // Extract vector store IDs
+  const vectorStoreIds = req.body.tool_resources?.file_search?.vector_store_ids || [];
+  
+  if (vectorStoreIds.length > 0) {
+    console.log('📦 Vector Store IDs:', vectorStoreIds);
+    
+    // Add file context to the last user message
+    const lastUserMsgIndex = req.body.messages.findLastIndex(m => m.role === 'user');
+    
+    if (lastUserMsgIndex !== -1) {
+      const originalContent = req.body.messages[lastUserMsgIndex].content;
+      
+      // Augment message with file_search context
+      req.body.messages[lastUserMsgIndex].content = `${originalContent}
+
+[System Note: File Search Capability Active]
+Vector Store IDs: ${vectorStoreIds.join(', ')}
+
+Please retrieve and analyze the documents associated with these vector stores.`;
+      
+      console.log('Augmented user message with file_search context');
+    }
+  }
+  
+  console.log('========================================');
+  next();
+});
+
 module.exports = router;
